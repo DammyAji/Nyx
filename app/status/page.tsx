@@ -225,6 +225,9 @@ function LocalDataPanel() {
 export default function StatusPage() {
   const [state, setState] = useState<CheckState>("idle");
   const [detail, setDetail] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const { publicKey, walletStatus, balances, reserve, notFunded, status, fetchedAt } =
+    useWallet();
 
   const checkHorizon = async () => {
     setState("checking");
@@ -249,6 +252,39 @@ export default function StatusPage() {
       console.error(friendlyErrorMessage(e));
       setState("error");
       setDetail(friendlyErrorMessage(e, "Could not reach Horizon."));
+    }
+  };
+
+  const canExport =
+    walletStatus === "unlocked" && publicKey !== null && status === "ready";
+
+  const downloadSummary = () => {
+    setExportError(null);
+    if (!canExport || !publicKey) {
+      setExportError("Unlock the wallet and wait for balances to load before exporting.");
+      return;
+    }
+    try {
+      const summary = buildAccountSummary({
+        network: stellarConfig.name,
+        publicKey,
+        funded: !notFunded,
+        balances,
+        reserve,
+        balancesAsOf: fetchedAt,
+        buildCommit: BUILD_COMMIT,
+      });
+      const blob = new Blob([serializeAccountSummary(summary)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = accountSummaryFilename(stellarConfig.name, publicKey);
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch (e) {
+      setExportError(friendlyErrorMessage(e, "Could not build the account summary."));
     }
   };
 
